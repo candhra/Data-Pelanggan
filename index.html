@@ -1,0 +1,292 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Dashboard WiFi Billing</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+body{font-family:Arial;background:#f4f6f9;margin:20px;color:#222}
+h1{margin-bottom:10px}
+
+.boxes{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}
+.box{flex:1;min-width:160px;background:white;padding:15px;border-radius:10px;
+box-shadow:0 2px 6px rgba(0,0,0,.1);text-align:center}
+
+.green{color:#1bb55c}
+.red{color:#e53935}
+
+.form{background:white;padding:15px;border-radius:10px;
+box-shadow:0 2px 6px rgba(0,0,0,.1);margin-bottom:20px}
+
+input,select{padding:7px;margin:4px;border:1px solid #ccc;border-radius:5px}
+
+button{padding:7px 12px;border:none;border-radius:5px;background:#1bb55c;color:white;cursor:pointer}
+button.edit{background:#ff9800}
+button.pdf{background:#2196f3}
+button.pass{background:#9c27b0}
+
+table{width:100%;border-collapse:collapse;background:white;
+box-shadow:0 2px 6px rgba(0,0,0,.1)}
+th{background:#2c3e50;color:white}
+th,td{padding:8px;border:1px solid #ddd;text-align:center}
+
+.loginbox{max-width:350px;margin:auto;margin-top:120px;background:white;
+padding:25px;border-radius:10px;box-shadow:0 3px 8px rgba(0,0,0,.2);text-align:center}
+</style>
+</head>
+
+<body>
+
+<div id="loginPage" class="loginbox">
+<h2>Login Admin</h2>
+<input id="user" placeholder="Username"><br>
+<input id="pass" type="password" placeholder="Password"><br><br>
+<button onclick="login()">Login</button>
+</div>
+
+<div id="app" style="display:none">
+
+<h1>Dashboard Pembayaran WiFi</h1>
+
+<button class="pass" onclick="gantiPassword()">Ganti Password</button>
+<button class="pdf" onclick="downloadPDF()">Unduh PDF</button>
+
+<div class="boxes">
+<div class="box">
+<h3>Total Pelanggan</h3>
+<h2 id="totalPelanggan">0</h2>
+</div>
+
+<div class="box">
+<h3>Belum Lunas</h3>
+<h2 class="red" id="belumLunas">0</h2>
+</div>
+
+<div class="box">
+<h3>Pemasukan</h3>
+<h2 class="green" id="pemasukan">0</h2>
+</div>
+</div>
+
+<div class="form">
+<h3>Input / Edit Pelanggan</h3>
+
+<input id="nama" placeholder="Nama">
+<input id="paket" placeholder="Paket">
+<input id="tagihan" placeholder="Tagihan">
+
+<select id="metode">
+<option>Cash</option>
+<option>DANA</option>
+<option>BRI</option>
+<option>Mandiri</option>
+<option>E-Wallet</option>
+</select>
+
+<select id="status">
+<option>Lunas</option>
+<option>Belum</option>
+</select>
+
+<button onclick="simpan()">Simpan</button>
+</div>
+
+<table>
+<thead>
+<tr>
+<th>Nama</th>
+<th>Paket</th>
+<th>Tagihan</th>
+<th>Metode</th>
+<th>Status</th>
+<th>Edit</th>
+</tr>
+</thead>
+<tbody id="data"></tbody>
+</table>
+
+<h3>Grafik Paket</h3>
+<canvas id="chart"></canvas>
+
+</div>
+
+<script>
+
+if(!localStorage.getItem("wifi_password")){
+localStorage.setItem("wifi_password","admin")
+}
+
+function login(){
+
+let u=document.getElementById("user").value
+let p=document.getElementById("pass").value
+let pass=localStorage.getItem("wifi_password")
+
+if(u==="admin" && p===pass){
+
+document.getElementById("loginPage").style.display="none"
+document.getElementById("app").style.display="block"
+
+}else{
+
+alert("Login salah")
+
+}
+
+}
+
+function gantiPassword(){
+
+let baru=prompt("Password baru:")
+
+if(baru){
+
+localStorage.setItem("wifi_password",baru)
+alert("Password berhasil diganti")
+
+}
+
+}
+
+let pelanggan=JSON.parse(localStorage.getItem("wifi_data"))||[]
+let editIndex=null
+let chartInstance
+
+function simpan(){
+
+let nama=document.getElementById("nama").value
+let paket=document.getElementById("paket").value
+let tagihan=parseInt(document.getElementById("tagihan").value)
+let metode=document.getElementById("metode").value
+let status=document.getElementById("status").value
+
+let data={nama,paket,tagihan,metode,status}
+
+if(editIndex==null){
+
+pelanggan.push(data)
+
+}else{
+
+pelanggan[editIndex]=data
+editIndex=null
+
+}
+
+localStorage.setItem("wifi_data",JSON.stringify(pelanggan))
+
+clearForm()
+render()
+
+}
+
+function clearForm(){
+
+document.getElementById("nama").value=""
+document.getElementById("paket").value=""
+document.getElementById("tagihan").value=""
+
+}
+
+function editData(i){
+
+let p=pelanggan[i]
+
+document.getElementById("nama").value=p.nama
+document.getElementById("paket").value=p.paket
+document.getElementById("tagihan").value=p.tagihan
+document.getElementById("metode").value=p.metode
+document.getElementById("status").value=p.status
+
+editIndex=i
+
+}
+
+function render(){
+
+let tbody=document.getElementById("data")
+tbody.innerHTML=""
+
+let belum=0
+let masuk=0
+let paketCount={}
+
+pelanggan.forEach((p,i)=>{
+
+tbody.innerHTML+=`
+<tr>
+<td>${p.nama}</td>
+<td>${p.paket}</td>
+<td>Rp ${p.tagihan}</td>
+<td>${p.metode}</td>
+<td>${p.status}</td>
+<td><button class="edit" onclick="editData(${i})">Edit</button></td>
+</tr>
+`
+
+if(p.status=="Belum") belum++
+if(p.status=="Lunas") masuk+=p.tagihan
+
+paketCount[p.paket]=(paketCount[p.paket]||0)+1
+
+})
+
+document.getElementById("totalPelanggan").innerText=pelanggan.length
+document.getElementById("belumLunas").innerText=belum
+document.getElementById("pemasukan").innerText="Rp "+masuk
+
+grafik(paketCount)
+
+}
+
+function grafik(data){
+
+let ctx=document.getElementById("chart").getContext("2d")
+
+if(chartInstance){
+chartInstance.destroy()
+}
+
+chartInstance=new Chart(ctx,{
+type:"bar",
+data:{
+labels:Object.keys(data),
+datasets:[{
+label:"Jumlah Paket",
+data:Object.values(data)
+}]
+}
+})
+
+}
+
+function downloadPDF(){
+
+const { jsPDF } = window.jspdf
+let doc=new jsPDF()
+
+doc.text("Laporan Pembayaran WiFi",20,20)
+
+let y=30
+
+pelanggan.forEach(p=>{
+
+doc.text(p.nama+" | "+p.paket+" | Rp "+p.tagihan+" | "+p.status,20,y)
+y+=10
+
+})
+
+doc.save("laporan_wifi.pdf")
+
+}
+
+render()
+
+</script>
+
+</body>
+</html>
